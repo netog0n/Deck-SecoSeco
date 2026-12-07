@@ -22,7 +22,6 @@ Baixe na página de **[Releases](https://github.com/netog0n/Deck-SecoSeco/releas
 | --- | --- |
 | `DeckSecoSeco-vX.Y.Z-win-x64.zip` | **Recomendado.** Já vem com o .NET dentro, é só extrair e abrir. |
 | `DeckSecoSeco-vX.Y.Z-win-x64-leve.zip` | Download bem menor, mas exige o [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). |
-| `SHA256SUMS.txt` | Códigos para conferir se o arquivo baixado está íntegro. |
 
 1. Extraia o zip numa pasta sua (por exemplo, `Documentos\DeckSecoSeco`). **Não rode de dentro do zip.**
 2. Abra o `DeckSecoSeco.exe` e entre com cada conta nas 4 telas. Os logins ficam salvos.
