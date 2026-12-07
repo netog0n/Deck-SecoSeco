@@ -1,0 +1,75 @@
+name: Release
+
+# Roda ao criar uma tag "v1.2.3" (ou "V1.2.3"), ou manualmente (Actions > Release > Run workflow)
+# informando a tag de uma release que já existe: os arquivos são anexados a ela.
+on:
+  push:
+    tags: ['v*', 'V*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da release que vai receber os arquivos (ex.: v1.0.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write   # necessário para anexar os arquivos à release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar o .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publicar a versão completa (com o .NET embutido)
+        shell: pwsh
+        run: |
+          $proj = (Get-ChildItem -Recurse -Filter DeckSecoSeco.csproj | Select-Object -First 1).FullName
+          dotnet publish $proj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o publish
+
+      - name: Publicar a versão leve (precisa do .NET 10 Desktop Runtime)
+        shell: pwsh
+        run: |
+          $proj = (Get-ChildItem -Recurse -Filter DeckSecoSeco.csproj | Select-Object -First 1).FullName
+          dotnet publish $proj -c Release -r win-x64 --self-contained false `
+            -p:PublishSingleFile=true -o publish-leve
+
+      - name: Compactar e gerar os checksums
+        shell: pwsh
+        run: |
+          # Os nomes sempre usam "v" minúsculo: DeckSecoSeco-v1.0.0-win-x64.zip
+          $tag = "${{ inputs.tag || github.ref_name }}"
+          $ver = $tag -replace '^[vV]', ''
+          Compress-Archive -Path publish\*      -DestinationPath "DeckSecoSeco-v$ver-win-x64.zip"
+          Compress-Archive -Path publish-leve\* -DestinationPath "DeckSecoSeco-v$ver-win-x64-leve.zip"
+
+          Get-ChildItem DeckSecoSeco-*.zip | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content -Encoding ascii SHA256SUMS.txt
+
+          Get-ChildItem DeckSecoSeco-*.zip | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+          Get-Content SHA256SUMS.txt
+
+      - name: Guardar como artefato (para testar sem mexer na release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeckSecoSeco-win-x64
+          path: |
+            DeckSecoSeco-*.zip
+            SHA256SUMS.txt
+
+      - name: Anexar à release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: |
+            DeckSecoSeco-*.zip
+            SHA256SUMS.txt

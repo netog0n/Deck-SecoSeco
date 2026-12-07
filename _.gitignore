@@ -1,0 +1,19 @@
+# Compilação
+bin/
+obj/
+.vs/
+
+# Dados locais do programa (NUNCA publicar: contêm logins, cookies e saves das contas)
+WebView2Data/
+AccountImages/
+config.json
+state.json
+
+# Pacotes e lixo do sistema
+*.zip
+*.user
+Thumbs.db
+.DS_Store
+
+# Saída do publicar.bat
+publish/
