@@ -1,4 +1,3 @@
-
 # Deck SecoSeco
 
 [![Release](https://img.shields.io/github/v/release/netog0n/Deck-SecoSeco?label=vers%C3%A3o&color=2ebd6a)](https://github.com/netog0n/Deck-SecoSeco/releases/latest)
@@ -6,7 +5,7 @@
 [![Licença](https://img.shields.io/github/license/netog0n/Deck-SecoSeco?label=licen%C3%A7a&color=2ebd6a)](LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2ebd6a)
 
-<img width="1919" height="1079" alt="image" src="https://github.com/user-attachments/assets/e6156fe1-a305-48b8-b3a5-f3620ef4e5a6" />
+<img width="1919" height="1079" alt="image" src="https://github.com/user-attachments/assets/fd595fcf-e9a6-410c-9a79-82a025112649" />
 
 Gerenciador leve para jogar **4 contas do [PokeIdle](https://pokeidle.io/app) ao mesmo tempo, em uma única janela**.
 Cada conta roda isolada, com login, cookies e saves próprios.
