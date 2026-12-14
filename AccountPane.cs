@@ -58,13 +58,66 @@ internal sealed class AccountPane : Panel
             if (e.key === 'F4' && !e.altKey && !e.ctrlKey) k = 'grid';
             else if (e.key === 'F11') k = 'full';
             else if (e.altKey && !e.ctrlKey && !e.shiftKey) {
-              if (c === '1' || c === '2' || c === '3' || c === '4') k = 'tab:' + c;
+              if (c.length === 1 && c >= '1' && c <= '8') k = 'tab:' + c;
               else if (c === 'g') k = 'grid';
               else if (c === 'a') k = 'afk';
               else if (c === 'm') k = 'mute';
+              else if (c === 'p') k = 'panel';
             }
             if (k) { e.preventDefault(); w.postMessage('key:' + k); }
           }, true);
+
+          // 4. Clique direito alterna entre a conta e o painel inicial.
+          window.addEventListener('contextmenu', (e) => {
+            const w = window.chrome && window.chrome.webview;
+            if (!__RC__ || !w) return;
+            e.preventDefault();
+            w.postMessage('key:panel');
+          }, true);
+        })();
+        """;
+
+    // Só nas contas do farming: qualidade mínima, sem som, clica no baú de bônus e informa o estado à janela.
+    private const string TwitchTemplate = """
+        (() => {
+          if (!/(^|\.)twitch\.tv$/.test(location.hostname) || window.__dssTw) return;
+          window.__dssTw = true;
+
+          try {
+            localStorage.setItem('video-quality', JSON.stringify({ default: '160p30' }));
+            localStorage.setItem('video-muted', JSON.stringify({ default: true }));
+            localStorage.setItem('volume', '0');
+          } catch (e) {}
+
+          const post = (o) => {
+            try { window.chrome.webview.postMessage('twitch:' + JSON.stringify(o)); } catch (e) {}
+          };
+          const click = (el) => {
+            if (!el) return false;
+            (el.closest('button') || el).click();
+            return true;
+          };
+
+          setInterval(() => {
+            try {
+              // aviso de conteúdo para maiores
+              click(document.querySelector('[data-a-target="content-classification-gate-overlay-start-watching-button"]'));
+              // baú de bônus dos pontos do canal
+              click(document.querySelector('button[aria-label="Claim Bonus"], .claimable-bonus__icon'));
+
+              const v = document.querySelector('video');
+              if (v) {
+                v.muted = true;
+                if (v.paused) v.play().catch(() => {});
+              }
+              const bal = document.querySelector('[data-test-selector="copo-balance-string"]');
+              post({
+                live: !!v && v.readyState > 0 && v.duration === Infinity,
+                playing: !!v && !v.paused && v.readyState > 2,
+                balance: bal ? bal.textContent.trim() : ''
+              });
+            } catch (e) {}
+          }, 15000);
         })();
         """;
 
@@ -76,6 +129,7 @@ internal sealed class AccountPane : Panel
 
     private WebView2? _web;
     private string? _scriptId;
+    private readonly GameProfile _game;
     private string _displayName;
     private bool _pendingRecovery;
     private DateTime _retryAtUtc = DateTime.MaxValue;
@@ -83,6 +137,12 @@ internal sealed class AccountPane : Panel
     private int _heartbeatFails;
 
     public int Index { get; }
+    public GameProfile Game => _game;
+
+    private string? _urlOverride;
+    private bool _light = true;
+    private string Url => _urlOverride ?? _game.Url;
+    private bool ImagesBlocked => _cfg.NoSprites || (_game.Farming && _light);
     public PaneState State { get; private set; } = PaneState.Loading;
     public bool Ready => _web?.CoreWebView2 is not null;
 
@@ -91,12 +151,14 @@ internal sealed class AccountPane : Panel
     public event Action<AccountPane>? BrowserDied;
     public event Action<AccountPane>? FocusClicked;
     public event Action<string>? KeyMessage;
+    public event Action<AccountPane, string>? TwitchMessage;
 
-    public AccountPane(int index, AppSettings cfg)
+    public AccountPane(GameProfile game, int index, AppSettings cfg)
     {
         Index = index;
         _cfg = cfg;
-        _displayName = cfg.Names[index];
+        _game = game;
+        _displayName = game.NameOf(index);
 
         Padding = new Padding(1);
         BackColor = Theme.Border;
@@ -178,7 +240,7 @@ internal sealed class AccountPane : Panel
 
     public void RefreshName()
     {
-        _displayName = _cfg.Names[Index];
+        _displayName = _game.NameOf(Index);
         _header.Invalidate();
     }
 
@@ -214,7 +276,7 @@ internal sealed class AccountPane : Panel
         SetState(PaneState.Loading);
 
         var options = env.CreateCoreWebView2ControllerOptions();
-        options.ProfileName = $"DeckSecoSeco_{Index + 1}";   // perfil próprio = cookies e saves isolados
+        options.ProfileName = _game.ProfileName(Index);   // perfil próprio = cookies e saves isolados
         options.IsInPrivateModeEnabled = false;
         options.ScriptLocale = "pt-BR";
 
@@ -239,6 +301,7 @@ internal sealed class AccountPane : Panel
             {
                 string msg = args.TryGetWebMessageAsString();
                 if (msg.StartsWith("key:", StringComparison.Ordinal)) KeyMessage?.Invoke(msg);
+                else if (msg.StartsWith("twitch:", StringComparison.Ordinal)) TwitchMessage?.Invoke(this, msg[7..]);
             }
             catch
             {
@@ -249,7 +312,7 @@ internal sealed class AccountPane : Panel
         await SyncHuntAsync();      // a extensão precisa estar pronta antes da navegação
         ApplySettings();
         await InstallBootScriptAsync();
-        core.Navigate(_cfg.Url);
+        core.Navigate(Url);
     }
 
     /// <summary>Recria o controle do zero (usado quando o navegador inteiro caiu).</summary>
@@ -267,9 +330,14 @@ internal sealed class AccountPane : Panel
         await InitAsync(env);
     }
 
-    private string BuildBootScript() => BootTemplate
-        .Replace("__KEEP__", _cfg.KeepAlive ? "true" : "false")
-        .Replace("__ECO__", _cfg.EcoCss ? "true" : "false");
+    private string BuildBootScript()
+    {
+        string script = BootTemplate
+            .Replace("__KEEP__", _cfg.KeepAlive || _game.Farming ? "true" : "false")
+            .Replace("__ECO__", _cfg.EcoCss || _game.Farming ? "true" : "false")
+            .Replace("__RC__", _cfg.RightClickPanel ? "true" : "false");
+        return _game.Farming ? script + "\n" + TwitchTemplate : script;
+    }
 
     public async Task InstallBootScriptAsync()
     {
@@ -304,7 +372,7 @@ internal sealed class AccountPane : Panel
     public async Task SyncHuntAsync()
     {
         var core = _web?.CoreWebView2;
-        if (core is null) return;
+        if (core is null || _game.Farming) return;
 
         try
         {
@@ -345,7 +413,7 @@ internal sealed class AccountPane : Panel
             foreach (string host in TrackerHosts)
                 AddFilter(core, $"*{host}*", CoreWebView2WebResourceContext.All);
         }
-        if (_cfg.NoSprites)
+        if (ImagesBlocked)
             AddFilter(core, "*", CoreWebView2WebResourceContext.Image);
     }
 
@@ -373,7 +441,7 @@ internal sealed class AccountPane : Panel
         {
             e.Response = env.CreateWebResourceResponse(Stream.Null, 204, "No Content", "");
         }
-        else if (e.ResourceContext == CoreWebView2WebResourceContext.Image && _cfg.NoSprites)
+        else if (e.ResourceContext == CoreWebView2WebResourceContext.Image && ImagesBlocked)
         {
             e.Response = env.CreateWebResourceResponse(
                 new MemoryStream(Png1x1, writable: false), 200, "OK", "Content-Type: image/png");
@@ -422,11 +490,47 @@ internal sealed class AccountPane : Panel
     {
         var core = _web?.CoreWebView2;
         if (core is null) return;
-        if (State == PaneState.Down) core.Navigate(_cfg.Url);
+        if (State == PaneState.Down) core.Navigate(Url);
         else core.Reload();
     }
 
-    public void NavigateToConfiguredUrl() => _web?.CoreWebView2?.Navigate(_cfg.Url);
+    /// <summary>Vai para outro endereço (o farming troca o canal de cada slot). Também vale para as recuperações.</summary>
+    public void NavigateTo(string url)
+    {
+        _urlOverride = url;
+        _web?.CoreWebView2?.Navigate(url);
+    }
+
+    /// <summary>Contas do farming: true = modo mais econômico (sem imagens). Falso só durante o login, que usa imagens.</summary>
+    public void SetLightMode(bool on)
+    {
+        _light = on;
+        ApplySettings();
+    }
+
+    public void SetTitle(string text)
+    {
+        _displayName = text;
+        _header.Invalidate();
+    }
+
+    /// <summary>Lê um cookie do perfil desta conta (o farming usa para saber se a Twitch está logada).</summary>
+    public async Task<string?> GetCookieAsync(string uri, string name)
+    {
+        var core = _web?.CoreWebView2;
+        if (core is null) return null;
+        try
+        {
+            var cookies = await core.CookieManager.GetCookiesAsync(uri);
+            return cookies.FirstOrDefault(c => c.Name == name)?.Value;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public void NavigateToConfiguredUrl() => _web?.CoreWebView2?.Navigate(Url);
 
     /// <summary>Chamado a cada ~5 s: reconecta se caiu e, a cada ~30 s, testa se a página responde.</summary>
     public async Task TickAsync(bool heartbeat)
@@ -443,7 +547,7 @@ internal sealed class AccountPane : Panel
                 {
                     _retryStreak++;
                     _retryAtUtc = DateTime.UtcNow.AddSeconds(Math.Min(120, 10 * _retryStreak));
-                    core.Navigate(_cfg.Url);
+                    core.Navigate(Url);
                 }
                 return;
             }

@@ -26,7 +26,7 @@ internal abstract class PaintControl : Control
     protected static readonly Size Unbounded = new(int.MaxValue, int.MaxValue);
 }
 
-internal enum ChipStyle { Outline, Ghost, Primary }
+internal enum ChipStyle { Outline, Ghost, Primary, Danger }
 
 /// <summary>Botão arredondado com ícone vetorial opcional. Outline = contorno, Ghost = sem fundo, Primary = verde.</summary>
 internal sealed class ChipButton : PaintControl
@@ -92,6 +92,20 @@ internal sealed class ChipButton : PaintControl
 
     protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
 
+    private MouseButtons _lastButton = MouseButtons.Left;
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        _lastButton = e.Button;
+        base.OnMouseDown(e);
+    }
+
+    // Só o botão esquerdo "clica": o direito é usado para alternar entre a conta e o painel.
+    protected override void OnClick(EventArgs e)
+    {
+        if (_lastButton == MouseButtons.Left) base.OnClick(e);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -105,6 +119,11 @@ internal sealed class ChipButton : PaintControl
                 fill = Pressed ? Theme.AccentDark : Hover ? Theme.AccentHover : Theme.Accent;
                 line = fill;
                 fg = Theme.OnAccent;
+                break;
+            case ChipStyle.Danger:
+                fill = Pressed || Hover ? Theme.SurfaceHover : Theme.Surface;
+                line = Theme.Bad;
+                fg = Theme.Bad;
                 break;
             case ChipStyle.Ghost:
                 if (_active) { fill = Theme.AccentBg; line = Theme.Accent; }
@@ -164,6 +183,9 @@ internal sealed class AccountTile : PaintControl
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string Label { get; set; } = "C?";
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool ShowBar { get; set; } = true;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color BaseColor { get; set; } = Theme.Accent;
@@ -234,10 +256,13 @@ internal sealed class AccountTile : PaintControl
 
         if (_selected)
         {
-            int bw = this.Px(4), bh = this.Px(24);   // barra de seleção colada na borda esquerda
-            using (var bar = Theme.Round(new Rectangle(-bw, (Height - bh) / 2, bw * 2, bh), bw))
-            using (var barBrush = new SolidBrush(Theme.Accent))
+            if (ShowBar)
+            {
+                int bw = this.Px(4), bh = this.Px(24);   // barra de seleção colada na borda esquerda
+                using var bar = Theme.Round(new Rectangle(-bw, (Height - bh) / 2, bw * 2, bh), bw);
+                using var barBrush = new SolidBrush(Theme.Accent);
                 g.FillPath(barBrush, bar);
+            }
 
             var ring = Rectangle.Inflate(tile, this.Px(3), this.Px(3));
             using var rp = Theme.Round(ring, radius + this.Px(3));

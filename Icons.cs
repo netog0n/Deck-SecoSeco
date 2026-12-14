@@ -2,7 +2,7 @@ using System.Drawing.Drawing2D;
 
 namespace DeckSecoSeco;
 
-internal enum IconKind { None, Grid, Main, Full, Refresh, Settings, Chevron, Clock, Pulse }
+internal enum IconKind { None, Grid, Main, Full, Refresh, Settings, Chevron, Clock, Pulse, Home, Target }
 
 /// <summary>
 /// Ícones desenhados em vetor (não dependem de fonte de símbolos, então ficam iguais em qualquer Windows
@@ -96,6 +96,34 @@ internal static class Icons
                 gear.AddEllipse(cx - hole, cy - hole, hole * 2f, hole * 2f);
                 using var fill = new SolidBrush(color);
                 g.FillPath(fill, gear);
+                break;
+            }
+
+            case IconKind.Home:
+                g.DrawLines(pen, new[]
+                {
+                    new PointF(x + w * 0.08f, y + h * 0.50f),
+                    new PointF(x + w * 0.50f, y + h * 0.12f),
+                    new PointF(x + w * 0.92f, y + h * 0.50f)
+                });
+                g.DrawLines(pen, new[]
+                {
+                    new PointF(x + w * 0.20f, y + h * 0.42f),
+                    new PointF(x + w * 0.20f, y + h * 0.88f),
+                    new PointF(x + w * 0.80f, y + h * 0.88f),
+                    new PointF(x + w * 0.80f, y + h * 0.42f)
+                });
+                break;
+
+            case IconKind.Target:
+            {
+                g.DrawEllipse(pen, x + inset, y + inset, w - stroke, h - stroke);
+                float cx = x + w / 2f, cy = y + h / 2f, r = w * 0.14f;
+                g.DrawEllipse(pen, cx - r, cy - r, r * 2f, r * 2f);
+                g.DrawLine(pen, cx, y, cx, y + h * 0.20f);
+                g.DrawLine(pen, cx, y + h, cx, y + h * 0.80f);
+                g.DrawLine(pen, x, cy, x + w * 0.20f, cy);
+                g.DrawLine(pen, x + w, cy, x + w * 0.80f, cy);
                 break;
             }
 

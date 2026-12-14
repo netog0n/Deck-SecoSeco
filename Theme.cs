@@ -42,6 +42,8 @@ internal static class Theme
     public static readonly Font Small = new(Family, 8.25f);
     public static readonly Font Brand = MakeSemi(13f);
     public static readonly Font Title = MakeSemi(15f);
+    public static readonly Font Big = MakeSemi(17f);
+    public static readonly Font Huge = MakeSemi(23f);
 
     private static string Pick(string preferred, string fallback)
     {
@@ -114,7 +116,7 @@ internal static class Theme
         tip.OwnerDraw = true;
         tip.Popup += (_, e) =>
         {
-            string text = e.AssociatedControl is null ? "" : tip.GetToolTip(e.AssociatedControl);
+            string text = (e.AssociatedControl is null ? null : tip.GetToolTip(e.AssociatedControl)) ?? "";
             var size = TextRenderer.MeasureText(text, Ui, new Size(320, 0),
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
             e.ToolTipSize = new Size(size.Width + 22, size.Height + 16);

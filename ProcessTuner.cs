@@ -95,6 +95,9 @@ internal static class ProcessTuner
         return count;
     }
 
+    /// <summary>PIDs de todos os processos filhos (usado pelo monitor do painel).</summary>
+    internal static List<int> Descendants(int rootPid) => GetDescendants(rootPid);
+
     private static void TrySetPriority(Process p, ProcessPriorityClass priority)
     {
         try
